@@ -1,4 +1,4 @@
-package OTDR.model;
+package src.OTDR.model;
 
 /** Type of an OTDR event. */
 public enum EventType {

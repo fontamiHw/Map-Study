@@ -1,6 +1,6 @@
-package ui;
+package src.ui;
 
-import OTDR.model.KmzRepository;
+import src.OTDR.model.KmzRepository;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;

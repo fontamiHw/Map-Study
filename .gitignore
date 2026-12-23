@@ -1,3 +1,6 @@
 **/*.mbtiles
 **/*.zip
 SVOmaps/map/tile
+SVOmaps/java/out/**/*.class
+SVOmaps/java/out/ui/*.class
+bin/*

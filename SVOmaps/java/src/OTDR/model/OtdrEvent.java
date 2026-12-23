@@ -1,4 +1,4 @@
-package OTDR.model;
+package src.OTDR.model;
 
 import java.util.Objects;
 

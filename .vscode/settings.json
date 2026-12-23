@@ -1,0 +1,8 @@
+{
+    "java.project.sourcePaths": [
+        "SVOmaps/java"
+    ],
+    "java.project.referencedLibraries": [
+        "SVOmaps/java/lib/*.jar"
+    ]
+}
