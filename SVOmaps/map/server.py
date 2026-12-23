@@ -6,6 +6,8 @@ Usage: python3 map/server.py [port]        (started by map/serve.sh and map\\ser
 Besides the files of the project it answers POST /api/save-path?name=<file>.kmz: the request body
 (a KMZ file made by the "Create Path" button) is written into the "path" folder of the project.
 Existing files are never overwritten: a number is added to the name instead.
+It also answers POST /api/upload?name=<file>.kmz: a KMZ file opened in the app is copied into the
+"upload" folder of the project (same rules).
 """
 import http.server
 import json
@@ -16,6 +18,8 @@ import urllib.parse
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH_DIR = os.path.join(PROJECT_ROOT, "path")
+UPLOAD_DIR = os.path.join(PROJECT_ROOT, "upload")
+TARGET_DIRS = {"/api/save-path": ("path", PATH_DIR), "/api/upload": ("upload", UPLOAD_DIR)}
 MAX_SIZE = 50 * 1024 * 1024
 
 
@@ -26,13 +30,13 @@ def safe_file_name(name):
     return (base or "path") + ".kmz"
 
 
-def unique_path(file_name):
+def unique_path(file_name, directory=PATH_DIR):
     stem = file_name[:-4]
     candidate, n = file_name, 1
-    while os.path.exists(os.path.join(PATH_DIR, candidate)):
+    while os.path.exists(os.path.join(directory, candidate)):
         n += 1
         candidate = f"{stem}_{n}.kmz"
-    return os.path.join(PATH_DIR, candidate)
+    return os.path.join(directory, candidate)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -57,9 +61,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
-        if url.path != "/api/save-path":
+        if url.path not in TARGET_DIRS:
             self.send_json(404, {"error": "unknown address"})
             return
+        folder_name, folder = TARGET_DIRS[url.path]
         if not self.same_origin():
             self.send_json(403, {"error": "request refused"})
             return
@@ -77,14 +82,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         name = urllib.parse.parse_qs(url.query).get("name", [""])[0]
         try:
-            os.makedirs(PATH_DIR, exist_ok=True)
-            target = unique_path(safe_file_name(name))
+            os.makedirs(folder, exist_ok=True)
+            target = unique_path(safe_file_name(name), folder)
             with open(target, "xb") as f:
                 f.write(data)
         except OSError as err:
             self.send_json(500, {"error": str(err)})
             return
-        saved = "path/" + os.path.basename(target)
+        saved = folder_name + "/" + os.path.basename(target)
         print(f"Saved {saved}", flush=True)
         self.send_json(200, {"path": saved})
 
@@ -94,7 +99,8 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Serving {PROJECT_ROOT}")
     print(f"Open http://localhost:{port}/ in your browser (Ctrl+C to stop).")
-    print(f"Paths made with \"Create Path\" are saved in {PATH_DIR}", flush=True)
+    print(f"Paths made with \"Create Path\" are saved in {PATH_DIR}")
+    print(f"KMZ files opened in the app are copied into {UPLOAD_DIR}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

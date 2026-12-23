@@ -225,6 +225,7 @@ def main():
             print(f"Errore: File {path} non trovato.")
             ok = False
             continue
+        print(f"Extracting tiles from {path} to {args.output}")
         ok = extract(path, args.output, args.force) and ok
 
     write_index(args.output)

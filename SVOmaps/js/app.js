@@ -123,6 +123,25 @@
     return { parsed, source: { isKmz, kmlText, entries, docPath } };
   }
 
+  /** map/server.py copies the opened KMZ into <project>/upload. Does nothing without that server. */
+  async function copyToUploadFolder(file) {
+    if (!/^https?:$/.test(location.protocol)) return;
+    try {
+      const response = await fetch(`api/upload?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/vnd.google-earth.kmz' },
+        body: file,
+      });
+      // 404 / 405 / 501: the app is served without map/server.py, nothing to copy to.
+      if ([404, 405, 501].includes(response.status)) return;
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `server error ${response.status}`);
+      console.info(`KMZ copied to ${result.path}`);
+    } catch (err) {
+      console.warn('The KMZ could not be copied to the upload folder:', err);
+    }
+  }
+
   async function handleFile(file) {
     if (!file) return;
     showError('');
@@ -147,6 +166,7 @@
       closePicker();
       recompute();
       setView(viewFromHash());
+      if (/\.kmz$/i.test(file.name)) copyToUploadFolder(file);
     } catch (err) {
       console.error(err);
       state.blobUrls.forEach((u) => URL.revokeObjectURL(u));
