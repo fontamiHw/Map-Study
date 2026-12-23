@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SVO Maps – KML / KMZ distances</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="map/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="map/css/map.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>SVO Maps</h1>
+    <label class="btn btn-primary" for="file-input">Open KML / KMZ…</label>
+    <input id="file-input" type="file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden>
+    <button type="button" id="save-as" class="btn" disabled title="Save the file with your icon changes under a new name">Save as…</button>
+    <nav class="tabs" aria-label="Views">
+      <button type="button" class="tab" data-view="table" disabled>Table</button>
+      <button type="button" class="tab" data-view="line" disabled>Distance line</button>
+    </nav>
+    <div class="mode" title="How distances between points are measured">
+      <span>Distance:</span>
+      <label><input type="radio" name="mode" value="track" checked> along track</label>
+      <label><input type="radio" name="mode" value="straight"> straight line</label>
+    </div>
+  </header>
+
+  <main>
+    <section id="drop-zone" class="drop-zone">
+      <p><strong>Drop a .kml or .kmz file here</strong></p>
+      <p>or use the “Open KML / KMZ…” button above.</p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="summary" class="summary" hidden></section>
+
+    <section id="view-table" class="view" hidden>
+      <form id="add-point-form" class="add-point" autocomplete="off">
+        <strong class="add-title">📌 Add a point</strong>
+        <label>Distance from start
+          <span class="km-input"><input id="add-km" type="text" inputmode="decimal" required aria-describedby="add-preview"> km</span>
+        </label>
+        <label>Name <input id="add-name" type="text" maxlength="120"></label>
+        <label class="grow">Comment <input id="add-comment" type="text" maxlength="500" placeholder="Optional comment"></label>
+        <button type="submit" class="btn btn-primary">Add point</button>
+        <p id="add-preview" class="add-preview" aria-live="polite"></p>
+      </form>
+      <div class="table-toolbar">
+        <span class="hint">Use ✕ to remove a point's icon, or “+ Add” to give it one. Comments (💬) are added on the Distance line.</span>
+        <span id="edit-status"></span>
+        <button type="button" id="reset-icons" class="btn" hidden>Reset changes</button>
+      </div>
+      <div class="table-wrap">
+        <table id="points-table"></table>
+      </div>
+    </section>
+
+    <section id="view-line" class="view" hidden>
+      <div class="line-toolbar">
+        <label>Zoom <input id="zoom" type="range" min="1" max="12" step="0.5" value="1"></label>
+        <span id="zoom-value">1×</span>
+        <label class="toggle"><input id="show-plain" type="checkbox"> Show points without icon <span id="plain-count"></span></label>
+        <span class="hint">Hover to preview, click to select and comment · right-click for icon and comment actions.</span>
+      </div>
+      <div id="line-scroll" class="line-scroll"></div>
+      <div id="line-details" class="line-details">Select an icon on the line to see its details and add a comment.</div>
+    </section>
+  </main>
+
+  <dialog id="save-dialog" class="save-dialog">
+    <form id="save-form" method="dialog">
+      <h2>Save as</h2>
+      <p id="save-info" class="muted"></p>
+      <label for="save-name">New file name</label>
+      <div class="save-name-row">
+        <input id="save-name" type="text" autocomplete="off" spellcheck="false" required>
+        <span id="save-ext"></span>
+      </div>
+      <p id="save-error" class="error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" id="save-cancel" class="btn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="context-menu" class="context-menu" role="menu" hidden></div>
+
+  <div id="icon-picker" class="icon-picker" role="dialog" aria-label="Choose an icon" hidden></div>
+
+  <svg id="icon-filters" width="0" height="0" aria-hidden="true" style="position:absolute"><defs></defs></svg>
+
+  <script src="js/kmz.js"></script>
+  <script src="js/kml.js"></script>
+  <script src="map/vendor/leaflet/leaflet.js"></script>
+  <script src="map/js/path-editor.js"></script>
+  <script src="map/js/map-view.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
