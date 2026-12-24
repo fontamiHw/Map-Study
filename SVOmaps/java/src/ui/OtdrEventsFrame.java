@@ -1,6 +1,8 @@
 package src.ui;
 
+import src.OTDR.model.Anchor;
 import src.OTDR.model.EventType;
+import src.OTDR.model.KmzPoint;
 import src.OTDR.model.KmzProcessor;
 import src.OTDR.model.KmzRepository;
 import src.OTDR.model.OtdrEvent;
@@ -22,6 +24,8 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /** Main window: lets the user create OtdrEvent entries and shows the current list. */
@@ -81,30 +85,63 @@ public class OtdrEventsFrame extends JFrame {
         page.setVisible(true);
     }
 
-    /** Places the current events on the selected KMZ and saves the result in upload/OTDR. */
+    /**
+     * Called when a KMZ is selected. If it has point placemarks, the user can first pin events to them
+     * as anchors; then the events are placed and the result saved in upload/OTDR.
+     */
     private void processKmz(KmzRepository repository, File file) {
         selectedKmz = file;
         selectedKmzLabel.setText("Selected KMZ: " + file.getName());
+        List<KmzPoint> points;
         try {
-            ProcessingResult result = new KmzProcessor().process(file, events, repository.getOutputDir());
+            points = new KmzProcessor().listPoints(file);
+        } catch (IOException | RuntimeException ex) {
+            showFailure(file, ex);
+            return;
+        }
+        if (points.isEmpty()) {
+            runProcessing(repository, file, Collections.<Anchor>emptyList());
+            return;
+        }
+        AnchorSelectionFrame page = new AnchorSelectionFrame(events, points, file.getName(),
+                anchors -> runProcessing(repository, file, anchors));
+        page.setLocationRelativeTo(this);
+        page.setVisible(true);
+    }
+
+    private void showFailure(File file, Exception ex) {
+        JOptionPane.showMessageDialog(this, "Could not process " + file.getName() + ":\n" + ex.getMessage(),
+                "Processing failed", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void runProcessing(KmzRepository repository, File file, List<Anchor> anchors) {
+        try {
+            ProcessingResult result = new KmzProcessor().process(file, events, anchors, repository.getOutputDir());
 
             StringBuilder msg = new StringBuilder();
             msg.append("Saved: ").append(result.getOutputFile()).append('\n');
             msg.append("Events placed: ").append(result.getPlacedCount()).append(" of ").append(events.size()).append('\n');
-            msg.append(String.format(Locale.ROOT, "Route length: %.3f km, scale (route/fiber): %.4f%s",
+            msg.append(String.format(Locale.ROOT, "Route length: %.3f km, overall scale (route/fiber): %.4f%s",
                     result.getRouteLengthKm(), result.getScale(),
-                    result.isScaledToFiberEnd() ? "" : " (no fiberEnd event: locations used as route km)"));
+                    result.isScaledToFiberEnd() ? "" : " (no fiberEnd event)"));
+            msg.append("\nAnchors used: ").append(result.getAnchorCount());
+            if (!result.getWarnings().isEmpty()) {
+                msg.append("\n\nWarnings:");
+                for (String w : result.getWarnings()) {
+                    msg.append("\n  ").append(w);
+                }
+            }
             if (!result.getSkipped().isEmpty()) {
                 msg.append("\n\nOutside the route, not added:");
                 for (OtdrEvent e : result.getSkipped()) {
                     msg.append("\n  ").append(e.getLocation()).append(" km (").append(e.getType()).append(')');
                 }
             }
+            boolean clean = result.getSkipped().isEmpty() && result.getWarnings().isEmpty();
             JOptionPane.showMessageDialog(this, msg.toString(), "Processing done",
-                    result.getSkipped().isEmpty() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+                    clean ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
         } catch (IOException | RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, "Could not process " + file.getName() + ":\n" + ex.getMessage(),
-                    "Processing failed", JOptionPane.ERROR_MESSAGE);
+            showFailure(file, ex);
         }
     }
 

@@ -71,6 +71,44 @@ public final class Track {
     }
 
     /**
+     * Finds where a point lies along the route: the closest position on the route, in meters from the start.
+     * If the route passes near the same spot twice, the match not behind {@code minAlong} is preferred
+     * (within 30 m of the closest one), so successive anchors stay in route order.
+     *
+     * @return {distance along the route in meters, distance of the point from the route in meters}
+     */
+    public double[] locate(double pointLon, double pointLat, double minAlong) {
+        double[] best = null;
+        double[] bestForward = null;
+        for (int i = 0; i < lon.length - 1; i++) {
+            if (partStart[i + 1]) {
+                continue;
+            }
+            double segment = cumulative[i + 1] - cumulative[i];
+            GeodesicData ab = Geodesic.WGS84.Inverse(lat[i], lon[i], lat[i + 1], lon[i + 1]);
+            GeodesicData ap = Geodesic.WGS84.Inverse(lat[i], lon[i], pointLat, pointLon);
+            double x = 0; // distance of the point's projection from vertex i, along the segment
+            if (ap.s12 > 0 && segment > 0) {
+                x = ap.s12 * Math.cos(Math.toRadians(ap.azi1 - ab.azi1));
+                x = Math.max(0, Math.min(segment, x));
+            }
+            GeodesicData q = Geodesic.WGS84.InverseLine(lat[i], lon[i], lat[i + 1], lon[i + 1]).Position(x);
+            double offset = Geodesic.WGS84.Inverse(q.lat2, q.lon2, pointLat, pointLon).s12;
+            double along = cumulative[i] + x;
+            if (best == null || offset < best[1]) {
+                best = new double[] {along, offset};
+            }
+            if (along >= minAlong && (bestForward == null || offset < bestForward[1])) {
+                bestForward = new double[] {along, offset};
+            }
+        }
+        if (best == null) {
+            return new double[] {0, Double.NaN};
+        }
+        return bestForward != null && bestForward[1] <= best[1] + 30 ? bestForward : best;
+    }
+
+    /**
      * Position at a distance (meters) from the start: the point is found on the geodesic between
      * the two neighbouring vertices. Altitude is interpolated linearly.
      *
