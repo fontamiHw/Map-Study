@@ -4,3 +4,5 @@ SVOmaps/map/tile
 SVOmaps/java/out/**/*.class
 SVOmaps/java/out/ui/*.class
 bin/*
+reference files/mbtile/Mobile Atlas Creator 2.4.0/*
+SVOmaps/upload/*
