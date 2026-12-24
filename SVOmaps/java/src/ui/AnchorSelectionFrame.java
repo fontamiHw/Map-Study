@@ -60,12 +60,13 @@ public class AnchorSelectionFrame extends JFrame {
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
         for (KmzPoint p : points) {
+            // A KMZ already processed marks its anchors: show them ticked, with their OTDR distance.
             model.addRow(new Object[] {
-                Boolean.FALSE,
+                p.isAnchor(),
                 p.getName(),
                 Double.isNaN(p.getRouteKm()) ? "-" : String.format(Locale.ROOT, "%.3f", p.getRouteKm()),
                 Double.isNaN(p.getOffsetM()) ? "-" : String.format(Locale.ROOT, "%.0f", p.getOffsetM()),
-                ""
+                p.isAnchor() ? String.format(Locale.ROOT, "%.3f", p.getAnchorFiberKm()) : ""
             });
         }
 
@@ -86,7 +87,8 @@ public class AnchorSelectionFrame extends JFrame {
         JLabel help = new JLabel("<html>Tick the placemarks to use as anchors and enter the fiber location (km on the OTDR)"
                 + " at each of them. The scale is then calibrated between the anchors, so events are placed more"
                 + " accurately along the whole route.<br>An event at an anchor's fiber location is placed exactly on its placemark."
-                + " Leave everything unticked to use the plain scale.</html>");
+                + " Leave everything unticked to use the plain scale.<br>Anchors are saved in the KMZ (with an anchor emoji), so"
+                + " they are already ticked when you open that KMZ again.</html>");
         help.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         JButton apply = new JButton("Apply");

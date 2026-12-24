@@ -34,13 +34,13 @@ public class KmzRepository {
     }
 
     /**
-     * All *.kmz files under the upload folder (recursive), sorted by path. Empty if the folder is missing.
-     * The output folder is skipped so already processed files are not offered as input.
+     * All *.kmz files under the upload folder (recursive, including the output folder so an already
+     * processed KMZ can be processed again), sorted by path. Empty if the folder is missing.
      */
     public List<File> listKmzFiles() {
         List<File> result = new ArrayList<File>();
         if (uploadDir.isDirectory()) {
-            collect(uploadDir, getOutputDir(), result);
+            collect(uploadDir, result);
         }
         Collections.sort(result);
         return result;
@@ -51,16 +51,14 @@ public class KmzRepository {
         return uploadDir.toPath().relativize(file.toPath()).toString();
     }
 
-    private static void collect(File dir, File skipDir, List<File> out) {
+    private static void collect(File dir, List<File> out) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File f : children) {
             if (f.isDirectory()) {
-                if (!f.equals(skipDir)) {
-                    collect(f, skipDir, out);
-                }
+                collect(f, out);
             } else if (f.getName().toLowerCase().endsWith(".kmz")) {
                 out.add(f);
             }

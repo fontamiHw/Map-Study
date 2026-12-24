@@ -19,6 +19,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -60,6 +62,9 @@ public class KmzProcessor {
      */
     public ProcessingResult process(File source, OtdrEvents events, List<Anchor> anchors,
                                     File outputDir) throws IOException {
+        File output = null;
+        File temp = null;
+        ProcessingResult result;
         try (ZipFile zip = new ZipFile(source)) {
             ZipEntry kmlEntry = findKmlEntry(zip);
             if (kmlEntry == null) {
@@ -88,6 +93,22 @@ public class KmzProcessor {
             FiberRouteMap map = buildMap(track, anchors, routeKm, fiberEndKm, warnings);
             boolean calibrated = scaled || !anchors.isEmpty();
 
+            // Start from the original placemarks: drop the events of an earlier run and re-mark the anchors.
+            Feature root = kml.getFeature();
+            removeOtdrEvents(root);
+            List<KmzPoint> existing = new ArrayList<KmzPoint>();
+            List<Placemark> owners = new ArrayList<Placemark>();
+            collectPoints(root, existing, owners);
+            for (Placemark pm : owners) {
+                clearAnchorMark(pm);
+            }
+            for (Anchor a : anchors) {
+                int i = a.getPoint().getIndex();
+                if (i >= 0 && i < owners.size()) {
+                    markAnchor(owners.get(i), a.getFiberKm());
+                }
+            }
+
             List<Feature> target = targetFeatures(kml);
             List<OtdrEvent> skipped = new ArrayList<OtdrEvent>();
             int placed = 0;
@@ -105,14 +126,25 @@ public class KmzProcessor {
             if (!outputDir.isDirectory() && !outputDir.mkdirs()) {
                 throw new IOException("Cannot create folder " + outputDir);
             }
-            File output = new File(outputDir, baseName(source) + "_OTDR.kmz");
+            // An already processed KMZ keeps its name (it is replaced); others get the _OTDR suffix.
+            String base = baseName(source);
+            output = new File(outputDir, base.toLowerCase(Locale.ROOT).endsWith("_otdr") ? base + ".kmz" : base + "_OTDR.kmz");
             ByteArrayOutputStream newKml = new ByteArrayOutputStream();
             if (!kml.marshal(newKml)) {
                 throw new IOException("Could not write the new KML.");
             }
-            writeKmz(zip, kmlEntry, newKml.toByteArray(), output);
-            return new ProcessingResult(output, placed, skipped, routeKm, scale, scaled, anchors.size(), warnings);
+            // Written to a temp file first: the source may be the very file that is being replaced.
+            temp = new File(outputDir, output.getName() + ".tmp");
+            writeKmz(zip, kmlEntry, newKml.toByteArray(), temp);
+            result = new ProcessingResult(output, placed, skipped, routeKm, scale, scaled, anchors.size(), warnings);
+        } catch (IOException | RuntimeException ex) {
+            if (temp != null) {
+                temp.delete();
+            }
+            throw ex;
         }
+        Files.move(temp.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING); // source is closed now
+        return result;
     }
 
     /**
@@ -127,7 +159,7 @@ public class KmzProcessor {
             }
             Feature root = readKml(zip, kmlEntry, source).getFeature();
             List<KmzPoint> points = new ArrayList<KmzPoint>();
-            collectPoints(root, points);
+            collectPoints(root, points, new ArrayList<Placemark>());
 
             List<List<double[]>> parts = new ArrayList<List<double[]>>();
             collectRoute(root, parts);
@@ -209,47 +241,166 @@ public class KmzProcessor {
         return builder.build(fiberEndKm <= 0);
     }
 
-    private static void collectPoints(Feature feature, List<KmzPoint> out) {
+    /**
+     * Collects the point placemarks in document order. {@code owners} receives, in parallel, the placemark
+     * each point belongs to, so a point's index can be used to find its placemark again.
+     * Event placemarks written by an earlier run are skipped.
+     */
+    private static void collectPoints(Feature feature, List<KmzPoint> out, List<Placemark> owners) {
         if (feature instanceof Document) {
             for (Feature f : ((Document) feature).getFeature()) {
-                collectPoints(f, out);
+                collectPoints(f, out, owners);
             }
         } else if (feature instanceof Folder) {
             for (Feature f : ((Folder) feature).getFeature()) {
-                collectPoints(f, out);
+                collectPoints(f, out, owners);
             }
         } else if (feature instanceof Placemark) {
             Placemark pm = (Placemark) feature;
-            if (!isOtdrPlacemark(pm)) {
-                collectPoints(pm.getName(), pm.getGeometry(), out);
+            if (!isOtdrEvent(pm)) {
+                collectPoints(pm, pm.getGeometry(), out, owners);
             }
         }
     }
 
-    private static void collectPoints(String name, Geometry geometry, List<KmzPoint> out) {
+    private static void collectPoints(Placemark pm, Geometry geometry, List<KmzPoint> out, List<Placemark> owners) {
         if (geometry instanceof Point) {
             List<Coordinate> coords = ((Point) geometry).getCoordinates();
             if (!coords.isEmpty()) {
-                out.add(new KmzPoint(name, coords.get(0).getLongitude(), coords.get(0).getLatitude()));
+                KmzPoint point = new KmzPoint(pm.getName(), coords.get(0).getLongitude(),
+                        coords.get(0).getLatitude(), out.size());
+                double fiberKm = existingAnchorKm(pm);
+                out.add(Double.isNaN(fiberKm) ? point : point.withAnchorFiberKm(fiberKm));
+                owners.add(pm);
             }
         } else if (geometry instanceof MultiGeometry) {
             for (Geometry g : ((MultiGeometry) geometry).getGeometry()) {
-                collectPoints(name, g, out);
+                collectPoints(pm, g, out, owners);
             }
         }
     }
 
-    /** Placemarks written by this tool by an earlier run are not offered as anchors. */
-    private static boolean isOtdrPlacemark(Placemark pm) {
-        ExtendedData data = pm.getExtendedData();
-        if (data != null) {
-            for (de.micromata.opengis.kml.v_2_2_0.Data d : data.getData()) {
-                if ("otdr_type".equals(d.getName())) {
-                    return true;
+    // ------------------------------------------------------------------ marking anchors in the KML
+
+    private static final String ANCHOR_EMOJI = "\u2693"; // anchor
+    private static final String FIELD_EMOJI = "emoji";
+    private static final String FIELD_TYPE = "otdr_type";
+    private static final String FIELD_ANCHOR = "otdr_anchor";
+    private static final String FIELD_LOCATION = "otdr_location_km";
+    private static final String FIELD_PREV_EMOJI = "otdr_prev_emoji";
+
+    private static de.micromata.opengis.kml.v_2_2_0.Data findData(Placemark pm, String name) {
+        ExtendedData ext = pm.getExtendedData();
+        if (ext != null) {
+            for (de.micromata.opengis.kml.v_2_2_0.Data d : ext.getData()) {
+                if (name.equals(d.getName())) {
+                    return d;
                 }
             }
         }
-        return false;
+        return null;
+    }
+
+    private static String dataValue(Placemark pm, String name) {
+        de.micromata.opengis.kml.v_2_2_0.Data d = findData(pm, name);
+        return d == null || d.getValue() == null ? null : d.getValue();
+    }
+
+    private static void setData(Placemark pm, String name, String value) {
+        de.micromata.opengis.kml.v_2_2_0.Data d = findData(pm, name);
+        if (d != null) {
+            d.setValue(value);
+            return;
+        }
+        ExtendedData ext = pm.getExtendedData() != null ? pm.getExtendedData() : pm.createAndSetExtendedData();
+        ext.createAndAddData(value).withName(name);
+    }
+
+    private static void removeData(Placemark pm, String name) {
+        ExtendedData ext = pm.getExtendedData();
+        if (ext != null) {
+            for (java.util.Iterator<de.micromata.opengis.kml.v_2_2_0.Data> it = ext.getData().iterator(); it.hasNext();) {
+                if (name.equals(it.next().getName())) {
+                    it.remove();
+                }
+            }
+        }
+    }
+
+    /** A placemark written as an event by this tool (not one of the original placemarks). */
+    private static boolean isOtdrEvent(Placemark pm) {
+        return findData(pm, FIELD_TYPE) != null;
+    }
+
+    /** OTDR distance (km) if the placemark is marked as an anchor by an earlier run, else NaN. */
+    private static double existingAnchorKm(Placemark pm) {
+        if (!"true".equals(dataValue(pm, FIELD_ANCHOR))) {
+            return Double.NaN;
+        }
+        try {
+            return Double.parseDouble(dataValue(pm, FIELD_LOCATION));
+        } catch (RuntimeException ex) { // missing or malformed value
+            return Double.NaN;
+        }
+    }
+
+    /** Sets the anchor emoji and stores the OTDR distance in the extended data. */
+    private static void markAnchor(Placemark pm, double fiberKm) {
+        if (findData(pm, FIELD_PREV_EMOJI) == null) { // keep the original emoji, to restore it if unmarked later
+            String current = dataValue(pm, FIELD_EMOJI);
+            setData(pm, FIELD_PREV_EMOJI, current == null ? "" : current);
+        }
+        setEmoji(pm, ANCHOR_EMOJI);
+        setData(pm, FIELD_ANCHOR, "true");
+        setData(pm, FIELD_LOCATION, fmt(fiberKm, 3));
+    }
+
+    /** Undoes {@link #markAnchor}: restores the original emoji and removes the anchor fields. */
+    private static void clearAnchorMark(Placemark pm) {
+        de.micromata.opengis.kml.v_2_2_0.Data stored = findData(pm, FIELD_PREV_EMOJI);
+        if (stored == null) {
+            return; // not marked
+        }
+        String prev = stored.getValue() == null ? "" : stored.getValue();
+        setEmoji(pm, prev);
+        if (prev.isEmpty()) {
+            removeData(pm, FIELD_EMOJI);
+        }
+        removeData(pm, FIELD_PREV_EMOJI);
+        removeData(pm, FIELD_ANCHOR);
+        removeData(pm, FIELD_LOCATION);
+    }
+
+    /** Sets the emoji field, and the "emoji: ..." line that Google My Maps repeats in the description. */
+    private static void setEmoji(Placemark pm, String emoji) {
+        if (!emoji.isEmpty() || findData(pm, FIELD_EMOJI) != null) {
+            setData(pm, FIELD_EMOJI, emoji);
+        }
+        String description = pm.getDescription();
+        if (description != null && description.contains("emoji:")) {
+            pm.setDescription(description.replaceFirst("emoji:[^<\\n]*", java.util.regex.Matcher.quoteReplacement("emoji: " + emoji)));
+        }
+    }
+
+    /** Removes the event placemarks added by an earlier run, so processing again does not duplicate them. */
+    private static void removeOtdrEvents(Feature feature) {
+        List<Feature> children = null;
+        if (feature instanceof Document) {
+            children = ((Document) feature).getFeature();
+        } else if (feature instanceof Folder) {
+            children = ((Folder) feature).getFeature();
+        }
+        if (children == null) {
+            return;
+        }
+        for (java.util.Iterator<Feature> it = children.iterator(); it.hasNext();) {
+            Feature f = it.next();
+            if (f instanceof Placemark && isOtdrEvent((Placemark) f)) {
+                it.remove();
+            } else {
+                removeOtdrEvents(f);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ reading the route
@@ -343,7 +494,7 @@ public class KmzProcessor {
         data.createAndAddData(type).withName("otdr_type");
         data.createAndAddData(fmt(e.getLocation(), 3)).withName("otdr_location_km");
         if (anchor != null) {
-            data.createAndAddData(anchor.getName()).withName("otdr_anchor");
+            data.createAndAddData(anchor.getName()).withName("otdr_anchored_to");
         }
         Point point = pm.createAndSetPoint();
         point.addToCoordinates(round(p[0], 6), round(p[1], 6), round(p[2], 1));
