@@ -287,7 +287,8 @@ public class KmzProcessor {
     private static final String FIELD_TYPE = "otdr_type";
     private static final String FIELD_ANCHOR = "otdr_anchor";
     private static final String FIELD_LOCATION = "otdr_location_km";
-    private static final String FIELD_PREV_EMOJI = "otdr_prev_emoji";
+    /** Present when the anchor emoji was added by this tool (the placemark had no emoji of its own). */
+    private static final String FIELD_PREV_EMOJI = "otdr_emoji_added";
 
     private static de.micromata.opengis.kml.v_2_2_0.Data findData(Placemark pm, String name) {
         ExtendedData ext = pm.getExtendedData();
@@ -344,29 +345,31 @@ public class KmzProcessor {
         }
     }
 
-    /** Sets the anchor emoji and stores the OTDR distance in the extended data. */
+    /**
+     * Stores the OTDR distance in the extended data and flags the placemark as an anchor. The anchor emoji
+     * is set only if the placemark has no emoji yet: an existing emoji is never replaced.
+     */
     private static void markAnchor(Placemark pm, double fiberKm) {
-        if (findData(pm, FIELD_PREV_EMOJI) == null) { // keep the original emoji, to restore it if unmarked later
-            String current = dataValue(pm, FIELD_EMOJI);
-            setData(pm, FIELD_PREV_EMOJI, current == null ? "" : current);
+        String current = dataValue(pm, FIELD_EMOJI);
+        if (current == null || current.trim().isEmpty()) {
+            setData(pm, FIELD_PREV_EMOJI, "true"); // we add the emoji: remember it, to remove it if unmarked later
+            setEmoji(pm, ANCHOR_EMOJI);
         }
-        setEmoji(pm, ANCHOR_EMOJI);
         setData(pm, FIELD_ANCHOR, "true");
         setData(pm, FIELD_LOCATION, fmt(fiberKm, 3));
     }
 
-    /** Undoes {@link #markAnchor}: restores the original emoji and removes the anchor fields. */
+    /** Undoes {@link #markAnchor}: removes the anchor fields, and the anchor emoji if this tool added it. */
     private static void clearAnchorMark(Placemark pm) {
-        de.micromata.opengis.kml.v_2_2_0.Data stored = findData(pm, FIELD_PREV_EMOJI);
-        if (stored == null) {
+        if (findData(pm, FIELD_ANCHOR) == null) {
             return; // not marked
         }
-        String prev = stored.getValue() == null ? "" : stored.getValue();
-        setEmoji(pm, prev);
-        if (prev.isEmpty()) {
+        // The emoji was set by us only if we stored a marker for it; otherwise it is the placemark's own.
+        if (findData(pm, FIELD_PREV_EMOJI) != null) {
+            setEmoji(pm, "");
             removeData(pm, FIELD_EMOJI);
+            removeData(pm, FIELD_PREV_EMOJI);
         }
-        removeData(pm, FIELD_PREV_EMOJI);
         removeData(pm, FIELD_ANCHOR);
         removeData(pm, FIELD_LOCATION);
     }
