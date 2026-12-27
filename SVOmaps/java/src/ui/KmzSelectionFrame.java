@@ -19,7 +19,6 @@ import java.util.function.Consumer;
 
 /** Page listing the KMZ files in SVOmaps/upload; exactly one can be selected. */
 public class KmzSelectionFrame extends JFrame {
-    private final KmzRepository repository;
     private final List<File> files;
     private final JList<String> list;
     private final JButton selectButton = new JButton("Select");
@@ -27,7 +26,6 @@ public class KmzSelectionFrame extends JFrame {
     /** @param onSelected called with the chosen file when the user confirms */
     public KmzSelectionFrame(KmzRepository repository, Consumer<File> onSelected) {
         super("Select a KMZ file");
-        this.repository = repository;
         this.files = repository.listKmzFiles();
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 

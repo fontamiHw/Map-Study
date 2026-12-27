@@ -7,9 +7,12 @@ import java.util.List;
 
 /** Finds the KMZ files available in the SVOmaps/upload folder. Contains no UI code. */
 public class KmzRepository {
-    /** Default folder that is scanned for KMZ files. */
-    public static final String DEFAULT_UPLOAD_DIR =
-            "C:\\Users\\mfontane\\OneDrive - Cisco\\Documents\\MyProject\\Map Study\\SVOmaps\\upload";
+    /**
+     * Default folder that is scanned for KMZ files. Relative to the working directory the app is
+     * started from ({@code SVOmaps/java} via build-and-run), which is the sibling {@code upload}
+     * folder.
+     */
+    public static final String DEFAULT_UPLOAD_DIR = "SVOmaps/upload";
 
     /** Sub-folder of the upload folder that receives the processed files. */
     public static final String OUTPUT_SUBDIR = "OTDR";

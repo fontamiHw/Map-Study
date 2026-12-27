@@ -6,7 +6,6 @@ import src.OTDR.model.KmzPoint;
 import src.OTDR.model.KmzProcessor;
 import src.OTDR.model.KmzRepository;
 import src.OTDR.model.OtdrEvent;
-import src.OTDR.model.OtdrEvents;
 import src.OTDR.model.ProcessingResult;
 
 import javax.swing.BorderFactory;
@@ -24,15 +23,15 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 /** Main window: lets the user create OtdrEvent entries and shows the current list. */
 public class OtdrEventsFrame extends JFrame {
-    private final OtdrEvents events = new OtdrEvents();
+    private final List<OtdrEvent> events = new ArrayList<>();
     private final JLabel selectedKmzLabel = new JLabel("Selected KMZ: (none)");
-    private File selectedKmz;
 
     private final JTextField locationField = new JTextField(10);
     private final JComboBox<EventType> typeCombo = new JComboBox<EventType>(EventType.values());
@@ -90,9 +89,10 @@ public class OtdrEventsFrame extends JFrame {
      * as anchors; then the events are placed and the result saved in upload/OTDR.
      */
     private void processKmz(KmzRepository repository, File file) {
-        selectedKmz = file;
         selectedKmzLabel.setText("Selected KMZ: " + file.getName());
         List<KmzPoint> points;
+
+        // 1) SVO - questa e' la main function che fa la lista dei punti del KMZ
         try {
             points = new KmzProcessor().listPoints(file);
         } catch (IOException | RuntimeException ex) {
@@ -116,6 +116,7 @@ public class OtdrEventsFrame extends JFrame {
 
     private void runProcessing(KmzRepository repository, File file, List<Anchor> anchors) {
         try {
+            //2) SVO - questa e' la function che fa il processing del KMZ
             ProcessingResult result = new KmzProcessor().process(file, events, anchors, repository.getOutputDir());
 
             StringBuilder msg = new StringBuilder();
@@ -156,7 +157,8 @@ public class OtdrEventsFrame extends JFrame {
             return;
         }
         EventType type = (EventType) typeCombo.getSelectedItem();
-        OtdrEvent event = events.add(location, type);
+        OtdrEvent event = new OtdrEvent(location, type);
+        events.add(event);
         tableModel.addRow(new Object[] {event.getLocation(), event.getType()});
         locationField.setText("");
         locationField.requestFocusInWindow();

@@ -3,7 +3,6 @@ package src.ui;
 import src.OTDR.model.Anchor;
 import src.OTDR.model.KmzPoint;
 import src.OTDR.model.OtdrEvent;
-import src.OTDR.model.OtdrEvents;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultCellEditor;
@@ -31,8 +30,6 @@ import java.util.function.Consumer;
 public class AnchorSelectionFrame extends JFrame {
     private static final int USE = 0;
     private static final int NAME = 1;
-    private static final int ROUTE_KM = 2;
-    private static final int OFF_ROUTE = 3;
     private static final int FIBER_KM = 4;
 
     private final List<KmzPoint> points;
@@ -53,7 +50,7 @@ public class AnchorSelectionFrame extends JFrame {
     /**
      * @param onApply called with the chosen anchors (empty if none was ticked)
      */
-    public AnchorSelectionFrame(OtdrEvents events, List<KmzPoint> points, String kmzName,
+    public AnchorSelectionFrame(List<OtdrEvent> events, List<KmzPoint> points, String kmzName,
                                 Consumer<List<Anchor>> onApply) {
         super("Anchors - " + kmzName);
         this.points = points;
@@ -74,7 +71,7 @@ public class AnchorSelectionFrame extends JFrame {
         JComboBox<String> fiberCombo = new JComboBox<String>();
         fiberCombo.setEditable(true);
         fiberCombo.addItem("");
-        for (OtdrEvent e : events.getAll()) {
+        for (OtdrEvent e : events) {
             fiberCombo.addItem(String.valueOf(e.getLocation()));
         }
 

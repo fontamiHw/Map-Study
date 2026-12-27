@@ -45,14 +45,14 @@ import java.util.zip.ZipOutputStream;
  */
 public class KmzProcessor {
 
-    /**
-     * @param source    the KMZ to read
-     * @param events    the events to place
-     * @param outputDir folder where the new KMZ is written (created if missing)
-     */
-    public ProcessingResult process(File source, OtdrEvents events, File outputDir) throws IOException {
-        return process(source, events, Collections.<Anchor>emptyList(), outputDir);
-    }
+    // /**
+    //  * @param source    the KMZ to read
+    //  * @param events    the events to place
+    //  * @param outputDir folder where the new KMZ is written (created if missing)
+    //  */
+    // public ProcessingResult process(File source, List<OtdrEvent> events, File outputDir) throws IOException {
+    //     return process(source, events, Collections.<Anchor>emptyList(), outputDir);
+    // }
 
     /**
      * Same as {@link #process(File, OtdrEvents, File)}, with anchors. Each anchor says "this KMZ placemark
@@ -60,7 +60,7 @@ public class KmzProcessor {
      * route start and fiber end) instead of with one global scale, so events are placed accurately all
      * along the route. An event at the fiber location of an anchor lands exactly on its placemark.
      */
-    public ProcessingResult process(File source, OtdrEvents events, List<Anchor> anchors,
+    public ProcessingResult process(File source, List<OtdrEvent> events, List<Anchor> anchors,
                                     File outputDir) throws IOException {
         File output = null;
         File temp = null;
@@ -81,7 +81,7 @@ public class KmzProcessor {
 
             double routeKm = track.length() / 1000.0;
             double fiberEndKm = 0;
-            for (OtdrEvent e : events.getAll()) {
+            for (OtdrEvent e : events) {
                 if (e.getType() == EventType.FIBER_END) {
                     fiberEndKm = Math.max(fiberEndKm, e.getLocation());
                 }
@@ -112,7 +112,7 @@ public class KmzProcessor {
             List<Feature> target = targetFeatures(kml);
             List<OtdrEvent> skipped = new ArrayList<OtdrEvent>();
             int placed = 0;
-            for (OtdrEvent e : events.getAll()) {
+            for (OtdrEvent e : events) {
                 double routeEventKm = map.toRoute(e.getLocation());
                 double[] p = Double.isNaN(routeEventKm) ? null : track.pointAtDistance(routeEventKm * 1000.0);
                 if (p == null) {

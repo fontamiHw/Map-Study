@@ -21,5 +21,5 @@ if not defined PY (
 
 echo Serving %CD% at http://localhost:%PORT%/  (close this window or press Ctrl+C to stop)
 start "" "http://localhost:%PORT%/"
-%PY% map\server.py %PORT%
+%PY% map\start-webui.py %PORT%
 pause
