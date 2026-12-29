@@ -193,6 +193,7 @@
       overlays[OVERLAY_NAMES.plain] = plainLayer;
       L.control.layers(tileLayers, overlays).addTo(map);
       L.control.scale({ imperial: false }).addTo(map);
+      addZoomLevelControl(map);
 
       map.on('contextmenu', (e) => {
         L.popup({ className: 'coord-popup', maxWidth: 300 })
@@ -345,6 +346,30 @@
     if (lastUpdate) view.update(lastUpdate);
     document.dispatchEvent(new CustomEvent('svomaps:viewadded', { detail: { id } }));
     return view;
+  }
+
+  /** Whole numbers stay as "14"; half steps (zoomSnap is 0.5) stay as "14.5". */
+  function formatMapZoom(zoom) {
+    const rounded = Math.round(zoom * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
+  function addZoomLevelControl(map) {
+    const ZoomLevel = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd(m) {
+        const el = L.DomUtil.create('div', 'leaflet-control map-zoom-level');
+        el.setAttribute('aria-live', 'polite');
+        const refresh = () => {
+          const z = m.getZoom();
+          el.textContent = Number.isFinite(z) ? `Zoom ${formatMapZoom(z)}` : 'Zoom';
+        };
+        m.on('zoom zoomend', refresh);
+        refresh();
+        return el;
+      },
+    });
+    new ZoomLevel().addTo(map);
   }
 
   // ---------------------------------------------------------------- right-click coordinates

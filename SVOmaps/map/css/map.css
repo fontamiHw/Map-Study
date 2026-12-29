@@ -40,6 +40,25 @@
 .path-status.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
 .leaflet-container.path-drawing, .leaflet-container.path-drawing .leaflet-interactive { cursor: crosshair; }
 
+/* Sits immediately to the right of the + / − zoom buttons. */
+.leaflet-top.leaflet-left .map-zoom-level {
+  position: absolute;
+  top: 10px;
+  left: 46px;
+  margin: 0 !important;
+  height: 53px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
+  color: #333;
+  font: 12px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 /* Icon markers */
 .svo-map-icon { background: none; border: none; }
 .svo-pin { position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
